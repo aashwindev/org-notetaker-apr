@@ -8,3 +8,101 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface Note {
+  id: number;
+  title: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+  taskCount: number;
+  todoCount: number;
+  inProgressCount: number;
+  doneCount: number;
+}
+
+export interface CreateNoteBody {
+  title: string;
+  content: string;
+}
+
+export interface UpdateNoteBody {
+  title?: string;
+  content?: string;
+}
+
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
+
+export const TaskStatus = {
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;
+
+export interface Task {
+  id: number;
+  noteId: number;
+  title: string;
+  status: TaskStatus;
+  assignee?: string | null;
+  dueDate?: string | null;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export type CreateTaskBodyStatus =
+  (typeof CreateTaskBodyStatus)[keyof typeof CreateTaskBodyStatus];
+
+export const CreateTaskBodyStatus = {
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;
+
+export interface CreateTaskBody {
+  noteId: number;
+  title: string;
+  status?: CreateTaskBodyStatus;
+  assignee?: string | null;
+  dueDate?: string | null;
+  sortOrder?: number;
+}
+
+export type UpdateTaskBodyStatus =
+  (typeof UpdateTaskBodyStatus)[keyof typeof UpdateTaskBodyStatus];
+
+export const UpdateTaskBodyStatus = {
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;
+
+export interface UpdateTaskBody {
+  title?: string;
+  status?: UpdateTaskBodyStatus;
+  assignee?: string | null;
+  dueDate?: string | null;
+  sortOrder?: number;
+}
+
+export interface NoteStats {
+  totalNotes: number;
+  totalTasks: number;
+  totalTodo: number;
+  totalInProgress: number;
+  totalDone: number;
+}
+
+export type ListTasksParams = {
+  noteId?: number;
+  status?: ListTasksStatus;
+};
+
+export type ListTasksStatus =
+  (typeof ListTasksStatus)[keyof typeof ListTasksStatus];
+
+export const ListTasksStatus = {
+  todo: "todo",
+  in_progress: "in_progress",
+  done: "done",
+} as const;

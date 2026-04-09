@@ -6,4 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./createNoteBody";
+export * from "./createTaskBody";
+export * from "./createTaskBodyStatus";
 export * from "./healthStatus";
+export * from "./listTasksParams";
+export * from "./listTasksStatus";
+export * from "./note";
+export * from "./noteStats";
+export * from "./task";
+export * from "./taskStatus";
+export * from "./updateNoteBody";
+export * from "./updateTaskBody";
+export * from "./updateTaskBodyStatus";

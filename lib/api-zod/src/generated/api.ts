@@ -14,3 +14,153 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary List all notes
+ */
+export const ListNotesResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  taskCount: zod.number(),
+  todoCount: zod.number(),
+  inProgressCount: zod.number(),
+  doneCount: zod.number(),
+});
+export const ListNotesResponse = zod.array(ListNotesResponseItem);
+
+/**
+ * @summary Create a new note
+ */
+export const CreateNoteBody = zod.object({
+  title: zod.string(),
+  content: zod.string(),
+});
+
+/**
+ * @summary Get a single note
+ */
+export const GetNoteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetNoteResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  taskCount: zod.number(),
+  todoCount: zod.number(),
+  inProgressCount: zod.number(),
+  doneCount: zod.number(),
+});
+
+/**
+ * @summary Update a note
+ */
+export const UpdateNoteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateNoteBody = zod.object({
+  title: zod.string().optional(),
+  content: zod.string().optional(),
+});
+
+export const UpdateNoteResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  content: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+  taskCount: zod.number(),
+  todoCount: zod.number(),
+  inProgressCount: zod.number(),
+  doneCount: zod.number(),
+});
+
+/**
+ * @summary Delete a note
+ */
+export const DeleteNoteParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary List tasks, optionally filtered by note
+ */
+export const ListTasksQueryParams = zod.object({
+  noteId: zod.coerce.number().optional(),
+  status: zod.enum(["todo", "in_progress", "done"]).optional(),
+});
+
+export const ListTasksResponseItem = zod.object({
+  id: zod.number(),
+  noteId: zod.number(),
+  title: zod.string(),
+  status: zod.enum(["todo", "in_progress", "done"]),
+  assignee: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  sortOrder: zod.number(),
+  createdAt: zod.coerce.date(),
+});
+export const ListTasksResponse = zod.array(ListTasksResponseItem);
+
+/**
+ * @summary Create a task
+ */
+export const CreateTaskBody = zod.object({
+  noteId: zod.number(),
+  title: zod.string(),
+  status: zod.enum(["todo", "in_progress", "done"]).optional(),
+  assignee: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  sortOrder: zod.number().optional(),
+});
+
+/**
+ * @summary Update a task (status, title, assignee, dueDate)
+ */
+export const UpdateTaskParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateTaskBody = zod.object({
+  title: zod.string().optional(),
+  status: zod.enum(["todo", "in_progress", "done"]).optional(),
+  assignee: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  sortOrder: zod.number().optional(),
+});
+
+export const UpdateTaskResponse = zod.object({
+  id: zod.number(),
+  noteId: zod.number(),
+  title: zod.string(),
+  status: zod.enum(["todo", "in_progress", "done"]),
+  assignee: zod.string().nullish(),
+  dueDate: zod.string().nullish(),
+  sortOrder: zod.number(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a task
+ */
+export const DeleteTaskParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Get task stats across all notes
+ */
+export const GetNoteStatsResponse = zod.object({
+  totalNotes: zod.number(),
+  totalTasks: zod.number(),
+  totalTodo: zod.number(),
+  totalInProgress: zod.number(),
+  totalDone: zod.number(),
+});

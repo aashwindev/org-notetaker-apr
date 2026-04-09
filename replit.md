@@ -2,7 +2,7 @@
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+pnpm workspace monorepo using TypeScript. Contains the **Notepane** app — a two-pane note-taking tool for employees and founders that captures raw notes on the left and automatically structures action items on the right.
 
 ## Stack
 
@@ -15,6 +15,29 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **Frontend**: React + Vite, TanStack Query, shadcn/ui, wouter, framer-motion
+
+## Artifacts
+
+- `artifacts/notepane` — main React/Vite web app, preview at `/`
+- `artifacts/api-server` — Express API server, served at `/api`
+- `artifacts/mockup-sandbox` — design sandbox, served at `/__mockup`
+
+## Features
+
+- Two-pane layout: raw text editor (left) + structured view (right)
+- `# ` prefix = section header, `- ` prefix = task
+- Tasks become clickable status cards: To Do → In Progress → Done
+- Auto-continuing dashes on Enter in task lines
+- Voice input via Web Speech API with auto-detection of action items
+- Sidebar with notes list, task counts, and stats overview
+- Debounced auto-save (500ms) with task sync
+- Dark mode toggle
+
+## DB Schema
+
+- `notes` — id, title, content, createdAt, updatedAt
+- `tasks` — id, noteId (FK), title, status, assignee, dueDate, sortOrder, createdAt
 
 ## Key Commands
 

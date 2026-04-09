@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Notepane"
+version = "1.0.0"
+id = "artifacts/notepane"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18087
+
+[services.development]
+run = "pnpm --filter @workspace/notepane run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/notepane", "run", "build" ]
+publicDir = "artifacts/notepane/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18087"
+BASE_PATH = "/"
