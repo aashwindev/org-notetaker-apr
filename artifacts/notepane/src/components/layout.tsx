@@ -7,16 +7,19 @@ import {
 } from "@workspace/api-client-react";
 import { 
   Plus, Sun, Moon, FileText, CheckCircle2, Clock, ListTodo, 
-  LayoutDashboard, Calendar as CalendarIcon, History, Bot, X, CheckSquare, UserIcon, Send
+  LayoutDashboard, Calendar as CalendarIcon, History, Bot, X, CheckSquare, UserIcon, Send,
+  Mic, MicOff, AlertTriangle
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
+import { MeetingAgendaDialog } from "@/components/meeting-agenda-dialog";
+import { getListNotesQueryKey } from "@workspace/api-client-react";
 
 export function Sidebar() {
   const { data: notes, isLoading: isLoadingNotes } = useListNotes();
@@ -25,17 +28,10 @@ export function Sidebar() {
   const [, setLocation] = useLocation();
   const { theme, setTheme } = useTheme();
   const [location] = useLocation();
+  const queryClient = useQueryClient();
 
-  const handleNewNote = () => {
-    createNote.mutate(
-      { data: { title: "Untitled Note", content: "" } },
-      {
-        onSuccess: (note) => {
-          setLocation(`/notes/${note.id}`);
-        },
-      }
-    );
-  };
+  const [agendaOpen, setAgendaOpen] = useState(false);
+  const pendingNoteRef = useRef<{ id: number } | null>(null);
 
   const navItems = [
     { label: "Notes", icon: <FileText className="w-4 h-4" />, href: "/" },
@@ -46,98 +42,150 @@ export function Sidebar() {
 
   const isNoteRoute = location === "/" || location.startsWith("/notes/");
 
+  const handleNewNote = () => {
+    createNote.mutate(
+      { data: { title: "Untitled Meeting", content: "" } },
+      {
+        onSuccess: (note) => {
+          pendingNoteRef.current = { id: note.id };
+          queryClient.invalidateQueries({ queryKey: getListNotesQueryKey() });
+          setAgendaOpen(true);
+        },
+      }
+    );
+  };
+
+  const handleAgendaConfirm = (attendees: string[], agendaItems: string[], prependContent: string) => {
+    setAgendaOpen(false);
+    if (!pendingNoteRef.current) return;
+    const noteId = pendingNoteRef.current.id;
+    pendingNoteRef.current = null;
+
+    if (prependContent) {
+      import("@workspace/api-client-react").then(({ useUpdateNote: _ }) => {
+        fetch(`/api/notes/${noteId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: attendees.length > 0 ? `Meeting with ${attendees.join(", ")}` : "Untitled Meeting",
+            content: prependContent,
+          }),
+        }).then(() => {
+          queryClient.invalidateQueries({ queryKey: getListNotesQueryKey() });
+        });
+      });
+    }
+    setLocation(`/notes/${noteId}`);
+  };
+
+  const handleAgendaClose = () => {
+    setAgendaOpen(false);
+    if (pendingNoteRef.current) {
+      setLocation(`/notes/${pendingNoteRef.current.id}`);
+      pendingNoteRef.current = null;
+    }
+  };
+
   return (
-    <div className="w-64 border-r border-border bg-sidebar flex flex-col h-[100dvh]">
-      <div className="p-4 border-b border-border flex items-center justify-between">
-        <h1 className="font-semibold text-lg flex items-center gap-2 text-sidebar-foreground">
-          <FileText className="w-5 h-5 text-primary" />
-          Notepane
-        </h1>
-        <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "light" ? "dark" : "light")} className="h-8 w-8 text-sidebar-foreground">
-          {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-        </Button>
-      </div>
-
-      <div className="p-3">
-        <Button onClick={handleNewNote} className="w-full justify-start gap-2 shadow-none" disabled={createNote.isPending}>
-          <Plus className="w-4 h-4" />
-          New Note
-        </Button>
-      </div>
-
-      <div className="px-3 pb-3 border-b border-border mb-3 space-y-1">
-        {navItems.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors",
-              (item.href === "/" ? isNoteRoute : location === item.href)
-                ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-            )}
-          >
-            {item.icon}
-            {item.label}
-          </Link>
-        ))}
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3 pt-0 space-y-1">
-        <div className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-2 px-2">
-          All Notes
+    <>
+      <div className="w-64 border-r border-border bg-sidebar flex flex-col h-[100dvh]">
+        <div className="p-4 border-b border-border flex items-center justify-between">
+          <h1 className="font-semibold text-lg flex items-center gap-2 text-sidebar-foreground">
+            <FileText className="w-5 h-5 text-primary" />
+            Notepane
+          </h1>
+          <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "light" ? "dark" : "light")} className="h-8 w-8 text-sidebar-foreground">
+            {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </Button>
         </div>
-        {isLoadingNotes ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-md" />
-            ))}
-          </div>
-        ) : (
-          notes?.map((note) => (
+
+        <div className="p-3">
+          <Button onClick={handleNewNote} className="w-full justify-start gap-2 shadow-none" disabled={createNote.isPending}>
+            <Plus className="w-4 h-4" />
+            New Note
+          </Button>
+        </div>
+
+        <div className="px-3 pb-3 border-b border-border mb-3 space-y-1">
+          {navItems.map((item) => (
             <Link
-              key={note.id}
-              href={`/notes/${note.id}`}
+              key={item.href}
+              href={item.href}
               className={cn(
-                "block px-3 py-2 rounded-md text-sm transition-colors",
-                location === `/notes/${note.id}`
+                "flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors",
+                (item.href === "/" ? isNoteRoute : location === item.href)
                   ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
                   : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
               )}
             >
-              <div className="truncate">{note.title || "Untitled"}</div>
-              <div className="text-xs text-sidebar-foreground/50 mt-1 flex items-center gap-1.5">
-                <ListTodo className="w-3 h-3" /> {note.taskCount} tasks
-              </div>
+              {item.icon}
+              {item.label}
             </Link>
-          ))
-        )}
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 pt-0 space-y-1">
+          <div className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-2 px-2">
+            All Notes
+          </div>
+          {isLoadingNotes ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-md" />
+              ))}
+            </div>
+          ) : (
+            notes?.map((note) => (
+              <Link
+                key={note.id}
+                href={`/notes/${note.id}`}
+                className={cn(
+                  "block px-3 py-2 rounded-md text-sm transition-colors",
+                  location === `/notes/${note.id}`
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
+                )}
+              >
+                <div className="truncate">{note.title || "Untitled"}</div>
+                <div className="text-xs text-sidebar-foreground/50 mt-1 flex items-center gap-1.5">
+                  <ListTodo className="w-3 h-3" /> {note.taskCount} tasks
+                </div>
+              </Link>
+            ))
+          )}
+        </div>
+
+        <div className="p-4 border-t border-border bg-sidebar/50">
+          <div className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-3">
+            Overview
+          </div>
+          {isLoadingStats ? (
+            <Skeleton className="h-16 w-full" />
+          ) : stats ? (
+            <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-col items-center p-2 bg-sidebar-accent/50 rounded-md">
+                <span className="text-xs text-sidebar-foreground/60 mb-1 flex items-center gap-1"><ListTodo className="w-3 h-3"/> To Do</span>
+                <span className="font-semibold text-sm">{stats.totalTodo}</span>
+              </div>
+              <div className="flex flex-col items-center p-2 bg-amber-500/10 rounded-md">
+                <span className="text-xs text-amber-600 dark:text-amber-400 mb-1 flex items-center gap-1"><Clock className="w-3 h-3"/> Doing</span>
+                <span className="font-semibold text-sm text-amber-700 dark:text-amber-500">{stats.totalInProgress}</span>
+              </div>
+              <div className="flex flex-col items-center p-2 bg-green-500/10 rounded-md">
+                <span className="text-xs text-green-600 dark:text-green-400 mb-1 flex items-center gap-1"><CheckCircle2 className="w-3 h-3"/> Done</span>
+                <span className="font-semibold text-sm text-green-700 dark:text-green-500">{stats.totalDone}</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <div className="p-4 border-t border-border bg-sidebar/50">
-        <div className="text-xs font-semibold text-sidebar-foreground/50 uppercase tracking-wider mb-3">
-          Overview
-        </div>
-        {isLoadingStats ? (
-          <Skeleton className="h-16 w-full" />
-        ) : stats ? (
-          <div className="grid grid-cols-3 gap-2">
-            <div className="flex flex-col items-center p-2 bg-sidebar-accent/50 rounded-md">
-              <span className="text-xs text-sidebar-foreground/60 mb-1 flex items-center gap-1"><ListTodo className="w-3 h-3"/> To Do</span>
-              <span className="font-semibold text-sm">{stats.totalTodo}</span>
-            </div>
-            <div className="flex flex-col items-center p-2 bg-amber-500/10 rounded-md">
-              <span className="text-xs text-amber-600 dark:text-amber-400 mb-1 flex items-center gap-1"><Clock className="w-3 h-3"/> Doing</span>
-              <span className="font-semibold text-sm text-amber-700 dark:text-amber-500">{stats.totalInProgress}</span>
-            </div>
-            <div className="flex flex-col items-center p-2 bg-green-500/10 rounded-md">
-              <span className="text-xs text-green-600 dark:text-green-400 mb-1 flex items-center gap-1"><CheckCircle2 className="w-3 h-3"/> Done</span>
-              <span className="font-semibold text-sm text-green-700 dark:text-green-500">{stats.totalDone}</span>
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </div>
+      <MeetingAgendaDialog
+        open={agendaOpen}
+        onClose={handleAgendaClose}
+        onConfirm={handleAgendaConfirm}
+      />
+    </>
   );
 }
 
@@ -231,19 +279,23 @@ function ChatPane({ open, onClose }: { open: boolean, onClose: () => void }) {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const createConvoMutateRef = useRef(createConvo.mutate);
+  createConvoMutateRef.current = createConvo.mutate;
+  const createConvoPendingRef = useRef(createConvo.isPending);
+  createConvoPendingRef.current = createConvo.isPending;
 
-  // Initialize convo
   useEffect(() => {
-    if (open && !activeConvoId && convos.length > 0) {
+    if (!open) return;
+    if (activeConvoId) return;
+    if (convos.length > 0) {
       setActiveConvoId(convos[0].id);
-    } else if (open && !activeConvoId && convos.length === 0 && !createConvo.isPending) {
-      createConvo.mutate({ data: { title: "Chat" } }, {
+    } else if (!createConvoPendingRef.current) {
+      createConvoMutateRef.current({ data: { title: "Chat" } }, {
         onSuccess: (res) => setActiveConvoId(res.id)
       });
     }
-  }, [open, convos, activeConvoId, createConvo]);
+  }, [open, convos.length, activeConvoId]);
 
-  // Load messages
   const { data: convoDetail } = useGetOpenaiConversation(activeConvoId!, { query: { enabled: !!activeConvoId } });
   
   useEffect(() => {
@@ -296,7 +348,7 @@ function ChatPane({ open, onClose }: { open: boolean, onClose: () => void }) {
               try {
                 const data = JSON.parse(line.slice(6));
                 if (data.done) {
-                  // Done
+                  // done
                 } else if (data.content) {
                   accumulated += data.content;
                   setMessages(prev => prev.map(m => m.id === assistantMsgId ? { ...m, content: accumulated } : m));
@@ -359,6 +411,130 @@ function ChatPane({ open, onClose }: { open: boolean, onClose: () => void }) {
     </div>
   );
 }
+
+// Meeting listener: continuous speech recognition that tracks what's been said
+// and compares against agenda items
+interface MeetingListenerProps {
+  agendaItems: string[];
+  noteContent: string;
+  meetingStartTime: Date | null;
+  onStop: () => void;
+}
+
+function MeetingListener({ agendaItems, noteContent, meetingStartTime, onStop }: MeetingListenerProps) {
+  const [coveredTopics, setCoveredTopics] = useState<Set<string>>(new Set());
+  const [showWarning, setShowWarning] = useState(false);
+  const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
+  const [transcript, setTranscript] = useState("");
+  const recognitionRef = useRef<any>(null);
+  const warningFiredRef = useRef(false);
+
+  // Assume 1-hour meetings
+  const MEETING_DURATION_MS = 60 * 60 * 1000;
+  const WARNING_THRESHOLD_MS = MEETING_DURATION_MS - 15 * 60 * 1000; // 45 min in
+
+  useEffect(() => {
+    if (!meetingStartTime) return;
+    const interval = setInterval(() => {
+      const elapsed = Date.now() - meetingStartTime.getTime();
+      const remaining = MEETING_DURATION_MS - elapsed;
+      const minsLeft = Math.max(0, Math.ceil(remaining / 60000));
+      setMinutesLeft(minsLeft);
+
+      if (elapsed >= WARNING_THRESHOLD_MS && !warningFiredRef.current) {
+        warningFiredRef.current = true;
+        setShowWarning(true);
+      }
+    }, 10000); // check every 10s
+    return () => clearInterval(interval);
+  }, [meetingStartTime]);
+
+  // Detect covered topics from transcript + note content
+  useEffect(() => {
+    const combined = (transcript + " " + noteContent).toLowerCase();
+    const covered = new Set<string>();
+    for (const item of agendaItems) {
+      const words = item.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+      const matchCount = words.filter(w => combined.includes(w)).length;
+      if (words.length > 0 && matchCount / words.length >= 0.5) {
+        covered.add(item);
+      }
+    }
+    setCoveredTopics(covered);
+  }, [transcript, noteContent, agendaItems]);
+
+  // Continuous recognition
+  useEffect(() => {
+    // @ts-ignore
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const rec = new SpeechRecognition();
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    rec.onresult = (event: any) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          setTranscript(prev => prev + " " + event.results[i][0].transcript);
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+    };
+
+    rec.onerror = () => {};
+    rec.onend = () => {
+      // Restart if still active
+      try { rec.start(); } catch (e) {}
+    };
+
+    recognitionRef.current = rec;
+    try { rec.start(); } catch (e) {}
+
+    return () => {
+      try { rec.stop(); } catch (e) {}
+    };
+  }, []);
+
+  const uncoveredItems = agendaItems.filter(item => !coveredTopics.has(item));
+
+  if (!showWarning || uncoveredItems.length === 0) return null;
+
+  return (
+    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[480px] max-w-[90vw]">
+      <div className="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl shadow-xl p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-semibold text-amber-800 dark:text-amber-200 text-sm">
+                {minutesLeft !== null ? `${minutesLeft} min left` : "Running out of time"} — these topics haven't been covered:
+              </p>
+              <ul className="mt-2 space-y-1">
+                {uncoveredItems.map(item => (
+                  <li key={item} className="text-sm text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <button
+            onClick={() => setShowWarning(false)}
+            className="text-amber-500 hover:text-amber-700 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export { MeetingListener };
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [tasksOpen, setTasksOpen] = useState(false);

@@ -48,3 +48,14 @@ pnpm workspace monorepo using TypeScript. Contains the **Notepane** app — a tw
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Integrations
+
+- **OpenAI** — connected via Replit AI Integrations proxy. Used for AI chatbot (SSE streaming). Env vars auto-set: `AI_INTEGRATIONS_OPENAI_BASE_URL`, `AI_INTEGRATIONS_OPENAI_API_KEY`.
+- **Google Calendar** — connector available (`ccfg_google-calendar_DDDBAC03DE404369B74F32E78D`) but user dismissed OAuth flow. Must re-propose via `proposeIntegration` when user is ready to connect. Will enable pulling real meeting events into Calendar view.
+
+## Meeting Features
+
+- **Agenda Dialog**: Appears when creating a new note. Detects attendees via `@Name` or `with Name` patterns. Auto-loads uncompleted tasks from previous notes with same attendees.
+- **Meeting Listener**: "Start Meeting" button activates continuous speech recognition. At 15-minute warning (45 min into a 1-hour meeting), shows a banner listing agenda items not yet covered.
+- **Board/Legal formatting**: `> RESOLVED:`, `> MOTION:`, `> WHEREAS:`, `SECTION N:` all render as distinct styled blocks in right pane.
