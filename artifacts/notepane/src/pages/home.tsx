@@ -54,6 +54,10 @@ function NoteWorkspace({ id }: { id: number }) {
   const [content, setContent] = useState("");
   const initializedForId = useRef<number | null>(null);
   const lastSaved = useRef({ title: "", content: "" });
+  
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [showTriggerMenu, setShowTriggerMenu] = useState(false);
+  const [triggerPos, setTriggerPos] = useState({ top: 0, left: 0 });
 
   // Init state
   useEffect(() => {
@@ -98,16 +102,23 @@ function NoteWorkspace({ id }: { id: number }) {
   const syncTasks = useCallback((currentContent: string) => {
     const lines = currentContent.split('\n');
     const currentTaskTitles = lines
-      .filter(line => line.startsWith('- '))
+      .filter(line => line.startsWith('- ') && !line.startsWith('- ACTION:'))
       .map(line => line.substring(2).trim())
       .filter(Boolean);
+      
+    const actionTaskTitles = lines
+      .filter(line => line.startsWith('- ACTION: '))
+      .map(line => line.substring(9).trim())
+      .filter(Boolean);
+
+    const allTitles = [...currentTaskTitles, ...actionTaskTitles];
 
     const existingTasksMap = new Map(tasks.map(t => [t.title, t]));
     
     let sortOrder = 0;
     const handledTitles = new Set<string>();
 
-    currentTaskTitles.forEach((taskTitle) => {
+    allTitles.forEach((taskTitle) => {
       handledTitles.add(taskTitle);
       const existing = existingTasksMap.get(taskTitle);
       if (existing) {
@@ -154,6 +165,79 @@ function NoteWorkspace({ id }: { id: number }) {
       }
     });
   };
+  
+  const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setContent(val);
+    
+    const sel = e.target.selectionStart;
+    const currentLineStart = val.lastIndexOf('\n', sel - 1) + 1;
+    const currentLine = val.slice(currentLineStart, sel);
+    
+    if (currentLine === '/') {
+      // Find coordinates roughly
+      // We could use getCaretCoordinates but let's just place it near the bottom for simplicity, 
+      // or we can just float it fixed if we have ref
+      const rect = e.target.getBoundingClientRect();
+      setTriggerPos({ top: rect.top + 40, left: rect.left + 40 }); // Fallback simple placement
+      setShowTriggerMenu(true);
+    } else {
+      setShowTriggerMenu(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showTriggerMenu && e.key === 'Escape') {
+      setShowTriggerMenu(false);
+    }
+    
+    if (e.key === 'Enter') {
+      const target = e.target as HTMLTextAreaElement;
+      const value = target.value;
+      const selectionStart = target.selectionStart;
+      
+      const currentLineStart = value.lastIndexOf('\n', selectionStart - 1) + 1;
+      const currentLine = value.slice(currentLineStart, selectionStart);
+      
+      if (currentLine.startsWith('- ')) {
+        e.preventDefault();
+        if (currentLine.trim() === '-') {
+           // Empty list item, remove the prefix
+           const newValue = value.slice(0, currentLineStart) + value.slice(selectionStart);
+           setContent(newValue);
+           setTimeout(() => {
+              target.selectionStart = currentLineStart;
+              target.selectionEnd = currentLineStart;
+           }, 0);
+        } else {
+            const newValue = value.slice(0, selectionStart) + '\n- ' + value.slice(selectionStart);
+            setContent(newValue);
+            setTimeout(() => {
+              target.selectionStart = selectionStart + 3;
+              target.selectionEnd = selectionStart + 3;
+            }, 0);
+        }
+      }
+    }
+  };
+
+  const insertTrigger = (prefix: string) => {
+    if (!textareaRef.current) return;
+    const target = textareaRef.current;
+    const sel = target.selectionStart;
+    
+    const currentLineStart = content.lastIndexOf('\n', sel - 1) + 1;
+    // Replace the "/"
+    const newValue = content.slice(0, currentLineStart) + prefix + content.slice(sel);
+    setContent(newValue);
+    setShowTriggerMenu(false);
+    
+    setTimeout(() => {
+      target.focus();
+      target.selectionStart = currentLineStart + prefix.length;
+      target.selectionEnd = currentLineStart + prefix.length;
+    }, 0);
+  };
 
   if (isLoading && initializedForId.current !== id) {
     return (
@@ -166,7 +250,7 @@ function NoteWorkspace({ id }: { id: number }) {
   return (
     <div className="flex-1 flex overflow-hidden divide-x divide-border">
       {/* LEFT PANE */}
-      <div className="flex-1 flex flex-col min-w-[300px] bg-background">
+      <div className="flex-1 flex flex-col min-w-[300px] bg-background relative">
         <div className="h-14 border-b border-border flex items-center px-4 justify-between shrink-0">
           <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <AlignLeft className="w-4 h-4" />
@@ -190,7 +274,7 @@ function NoteWorkspace({ id }: { id: number }) {
             </Button>
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-6 lg:p-10 flex flex-col gap-6">
+        <div className="flex-1 overflow-y-auto p-6 lg:p-10 flex flex-col gap-6 relative">
           <input
             type="text"
             value={title}
@@ -199,41 +283,38 @@ function NoteWorkspace({ id }: { id: number }) {
             className="text-4xl font-bold bg-transparent border-none outline-none focus:ring-0 placeholder:text-muted-foreground/30 font-sans tracking-tight"
           />
           <textarea
+            ref={textareaRef}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="Start typing..."
-            className="flex-1 bg-transparent border-none outline-none focus:ring-0 resize-none font-sans text-base leading-relaxed placeholder:text-muted-foreground/30"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                const target = e.target as HTMLTextAreaElement;
-                const value = target.value;
-                const selectionStart = target.selectionStart;
-                
-                const currentLineStart = value.lastIndexOf('\n', selectionStart - 1) + 1;
-                const currentLine = value.slice(currentLineStart, selectionStart);
-                
-                if (currentLine.startsWith('- ')) {
-                  e.preventDefault();
-                  if (currentLine.trim() === '-') {
-                     // Empty list item, remove the prefix
-                     const newValue = value.slice(0, currentLineStart) + value.slice(selectionStart);
-                     setContent(newValue);
-                     setTimeout(() => {
-                        target.selectionStart = currentLineStart;
-                        target.selectionEnd = currentLineStart;
-                     }, 0);
-                  } else {
-                      const newValue = value.slice(0, selectionStart) + '\n- ' + value.slice(selectionStart);
-                      setContent(newValue);
-                      setTimeout(() => {
-                        target.selectionStart = selectionStart + 3;
-                        target.selectionEnd = selectionStart + 3;
-                      }, 0);
-                  }
-                }
-              }
-            }}
+            onChange={handleContentChange}
+            onKeyDown={handleKeyDown}
+            placeholder="Start typing... type '/' for commands"
+            className="flex-1 bg-transparent border-none outline-none focus:ring-0 resize-none font-mono text-sm leading-relaxed placeholder:text-muted-foreground/30"
           />
+          
+          {/* Trigger Menu */}
+          {showTriggerMenu && (
+            <div 
+              className="absolute bg-popover border border-border rounded-lg shadow-lg overflow-hidden w-48 z-50 animate-in fade-in zoom-in-95"
+              style={{ bottom: '100px', left: '40px' }} // Fixed placement for simplicity
+            >
+              <div className="text-xs font-semibold text-muted-foreground px-3 py-2 bg-muted/50 border-b border-border">Commands</div>
+              <button className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between group" onClick={() => insertTrigger('- ')}>
+                Task <span className="text-muted-foreground opacity-0 group-hover:opacity-100 font-mono text-xs">-</span>
+              </button>
+              <button className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between group" onClick={() => insertTrigger('# ')}>
+                Heading <span className="text-muted-foreground opacity-0 group-hover:opacity-100 font-mono text-xs">#</span>
+              </button>
+              <button className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between group" onClick={() => insertTrigger('SECTION 1: ')}>
+                Legal Section <span className="text-muted-foreground opacity-0 group-hover:opacity-100 font-mono text-xs">SEC</span>
+              </button>
+              <button className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between group" onClick={() => insertTrigger('> RESOLVED: ')}>
+                Board Format <span className="text-muted-foreground opacity-0 group-hover:opacity-100 font-mono text-xs">&gt;</span>
+              </button>
+              <button className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center justify-between group" onClick={() => insertTrigger('- ACTION: ')}>
+                Action Item <span className="text-muted-foreground opacity-0 group-hover:opacity-100 font-mono text-xs">ACT</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -245,7 +326,7 @@ function NoteWorkspace({ id }: { id: number }) {
             Structured Output
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-6 lg:p-10">
+        <div className="flex-1 overflow-y-auto p-6 lg:p-10 font-sans">
           <StructuredView content={debouncedContent} tasks={tasks} onTaskUpdate={(taskId, data) => {
               updateTask.mutate({ id: taskId, data }, {
                   onSuccess: () => {
@@ -325,17 +406,35 @@ function StructuredView({ content, tasks, onTaskUpdate }: { content: string, tas
     
     if (line.startsWith('# ')) {
       elements.push(
-        <h3 key={`h-${i}`} className="text-xl font-bold mt-8 mb-4 tracking-tight first:mt-0">
+        <h3 key={`h-${i}`} className="text-xl font-bold mt-8 mb-4 tracking-tight first:mt-0 font-mono">
           {line.substring(2)}
         </h3>
       );
+    } else if (line.startsWith('> RESOLVED:')) {
+      elements.push(
+        <div key={`res-${i}`} className="my-6 border-l-4 border-primary bg-primary/5 p-4 rounded-r-lg">
+           <h4 className="text-xs font-bold text-primary tracking-widest uppercase mb-1">Board Resolution</h4>
+           <p className="text-base font-serif italic text-foreground">{line.substring(11).trim()}</p>
+        </div>
+      );
+    } else if (line.match(/^SECTION\s+\d+:/i)) {
+      const match = line.match(/^(SECTION\s+\d+:)(.*)/i);
+      if (match) {
+        elements.push(
+          <div key={`sec-${i}`} className="mt-8 mb-4 border-b-2 border-border pb-2">
+            <span className="font-mono font-bold text-primary text-sm mr-2">{match[1]}</span>
+            <span className="font-bold text-lg">{match[2].trim()}</span>
+          </div>
+        );
+      }
     } else if (line.startsWith('- ')) {
-      const taskTitle = line.substring(2).trim();
+      const isAction = line.startsWith('- ACTION:');
+      const taskTitle = isAction ? line.substring(9).trim() : line.substring(2).trim();
       const task = tasks.find(t => t.title === taskTitle);
       
       if (task) {
         elements.push(
-          <TaskCard key={`t-${task.id}`} task={task} onUpdate={onTaskUpdate} />
+          <TaskCard key={`t-${task.id}`} task={task} onUpdate={onTaskUpdate} isAction={isAction} />
         );
       } else {
         // Pending task sync
@@ -347,7 +446,7 @@ function StructuredView({ content, tasks, onTaskUpdate }: { content: string, tas
       }
     } else if (line.trim() !== '') {
       elements.push(
-        <p key={`p-${i}`} className="text-muted-foreground mb-4 leading-relaxed">
+        <p key={`p-${i}`} className="text-muted-foreground mb-4 leading-relaxed font-sans">
           {line}
         </p>
       );
@@ -366,7 +465,7 @@ function StructuredView({ content, tasks, onTaskUpdate }: { content: string, tas
   return <div className="max-w-2xl mx-auto">{elements}</div>;
 }
 
-function TaskCard({ task, onUpdate }: { task: any, onUpdate: (id: number, data: any) => void }) {
+function TaskCard({ task, onUpdate, isAction = false }: { task: any, onUpdate: (id: number, data: any) => void, isAction?: boolean }) {
   const [assignee, setAssignee] = useState(task.assignee || "");
 
   const statusColors = {
@@ -395,8 +494,9 @@ function TaskCard({ task, onUpdate }: { task: any, onUpdate: (id: number, data: 
 
   return (
     <div className={cn(
-      "group flex items-start gap-3 p-3 mb-3 border rounded-lg transition-all duration-200 relative bg-card shadow-sm hover:shadow-md",
-      task.status === 'done' ? "opacity-60" : "opacity-100"
+      "group flex items-start gap-3 p-3 mb-3 border rounded-lg transition-all duration-200 relative bg-card shadow-sm hover:shadow-md font-sans",
+      task.status === 'done' ? "opacity-60" : "opacity-100",
+      isAction && task.status !== 'done' ? "border-amber-500/50 bg-amber-500/5 shadow-amber-500/10" : ""
     )}>
       <div className="mt-1 cursor-grab opacity-0 group-hover:opacity-100 transition-opacity">
         <GripVertical className="w-4 h-4 text-muted-foreground" />
@@ -415,6 +515,9 @@ function TaskCard({ task, onUpdate }: { task: any, onUpdate: (id: number, data: 
       </button>
 
       <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1">
+          {isAction && <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 rounded">Action Item</span>}
+        </div>
         <p className={cn(
           "text-sm font-medium transition-all",
           task.status === 'done' ? "line-through text-muted-foreground" : "text-foreground"

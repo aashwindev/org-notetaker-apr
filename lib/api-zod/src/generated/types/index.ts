@@ -7,6 +7,7 @@
  */
 
 export * from "./createNoteBody";
+export * from "./createOpenaiConversationBody";
 export * from "./createTaskBody";
 export * from "./createTaskBodyStatus";
 export * from "./healthStatus";
@@ -14,6 +15,11 @@ export * from "./listTasksParams";
 export * from "./listTasksStatus";
 export * from "./note";
 export * from "./noteStats";
+export * from "./openaiConversation";
+export * from "./openaiConversationWithMessages";
+export * from "./openaiError";
+export * from "./openaiMessage";
+export * from "./sendOpenaiMessageBody";
 export * from "./task";
 export * from "./taskStatus";
 export * from "./updateNoteBody";
